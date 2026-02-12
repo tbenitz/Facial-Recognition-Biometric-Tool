@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Biometric Tool v8 (Pro Edition)</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+
+    <style>
+        :root { --bg: #0d1117; --panel: #161b22; --border: #30363d; --accent: #2f81f7; --text: #c9d1d9; --mp-color: #e3b341; --dn-color: #a371f7; }
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+        /* HEADER */
+        header { background: var(--panel); height: 50px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 15px; flex-shrink: 0; }
+        .badge { padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; font-weight: bold; color:#000; margin-left:5px; }
+        .badge-mp { background: var(--mp-color); }
+        .badge-dn { background: var(--dn-color); }
+
+        /* LAYOUT */
+        .layout { display: flex; flex: 1; overflow: hidden; }
+        
+        /* SIDEBAR */
+        .sidebar { width: 380px; background: #0d1117; border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; flex-shrink: 0; }
+        .video-box { position: relative; width: 100%; aspect-ratio: 16/9; background: #000; }
+        video { width: 100%; height: 100%; object-fit: contain; }
+        canvas.overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+        
+        .controls { padding: 15px; display: flex; flex-direction: column; gap: 15px; }
+        .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 12px; }
+        .panel-label { font-size: 0.8rem; color: #fff; font-weight: bold; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+
+        .btn { width: 100%; padding: 8px; border-radius: 6px; border: 1px solid var(--border); background: #21262d; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 0.85rem; }
+        .btn:hover { background: #30363d; border-color: #8b949e; }
+        .btn-primary { background: #238636; border-color: rgba(255,255,255,0.1); }
+        .btn-danger { background: #3d1818; color: #ff7b72; border-color: #ff7b72; }
+        .btn-danger:hover { background: #5a1e1e; }
+        .btn-info { background: #1f6feb; border-color: rgba(255,255,255,0.1); }
+        
+        input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; margin: 10px 0; }
+        .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer; user-select: none; margin-bottom: 5px; }
+        input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
+
+        /* HELP TEXT */
+        .help-text { font-size: 0.75rem; color: #8b949e; margin-top: -5px; margin-bottom: 10px; line-height: 1.3; }
+        .help-highlight { color: var(--accent); font-weight: bold; }
+
+        /* GALLERY */
+        .gallery-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+        .gallery-toolbar { padding: 10px 20px; border-bottom: 1px solid var(--border); background: #010409; display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
+        .gallery-grid { flex: 1; padding: 20px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 15px; align-content: start; background: #010409; }
+        
+        /* CARD */
+        .card { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; position: relative; display: flex; flex-direction: column; height: 180px; }
+        .card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+        
+        .card-head { padding: 8px; background: #21262d; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); }
+        .card-check { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+        .card-name { background: transparent; border: none; color: white; font-weight: bold; width: 100%; outline: none; }
+        
+        .card-stats { padding: 5px 8px; font-size: 0.7rem; color: #8b949e; display: flex; gap: 10px; background: #1a1f26; border-bottom: 1px solid var(--border); }
+        
+        .face-scroller { flex: 1; display: flex; overflow-x: auto; padding: 8px; gap: 5px; scrollbar-width: thin; align-items: center; }
+        .face-img { height: 70px; width: 70px; object-fit: cover; border-radius: 4px; border: 2px solid transparent; cursor: pointer; }
+        .face-img:hover { border-color: var(--accent); }
+
+        .card-actions { padding: 5px; background: #15191e; display: flex; justify-content: flex-end; gap: 5px; border-top: 1px solid var(--border); }
+        .mini-btn { font-size: 0.7rem; padding: 4px 8px; background: #21262d; border: 1px solid var(--border); color: #c9d1d9; border-radius: 4px; cursor: pointer; }
+        .mini-btn:hover { background: #30363d; }
+        .btn-del-person { color: #ff7b72; }
+
+        /* MODALS */
+        .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.95); z-index: 1000; align-items: center; justify-content: center; backdrop-filter: blur(5px); }
+        
+        /* Viewer Modal */
+        .viewer-container { display: flex; flex-direction: column; align-items: center; gap: 15px; width: 90%; max-width: 800px; }
+        .viewer-img { max-width: 100%; max-height: 60vh; border-radius: 4px; box-shadow: 0 0 30px rgba(0,0,0,0.5); border: 1px solid #333; }
+        .viewer-controls { display: flex; gap: 15px; align-items: center; background: #21262d; padding: 10px 20px; border-radius: 30px; border: 1px solid #444; }
+
+        /* Cheat Sheet Modal */
+        .sheet-container { background: var(--panel); padding: 25px; border-radius: 8px; border: 1px solid var(--border); max-width: 600px; width: 90%; max-height: 90vh; overflow-y: auto; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 0.85rem; }
+        th, td { border: 1px solid var(--border); padding: 8px; text-align: left; }
+        th { background: #21262d; }
+        
+        /* LOADING */
+        #loader { position: fixed; inset: 0; background: rgba(0,0,0,0.95); z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .spinner { width: 40px; height: 40px; border: 4px solid #333; border-top-color: var(--accent); border-radius: 50%; animation: spin 1s infinite linear; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<div id="loader">
+    <div class="spinner"></div>
+    <div id="statusText" style="margin-top:15px; color:#aaa; font-family:monospace;">Initializing Neural Networks...</div>
+</div>
+
+<header>
+    <div style="display:flex; align-items:center;">
+        <strong>Biometric Tool v8 Pro</strong>
+        <span class="badge badge-mp">MediaPipe</span>
+        <span class="badge badge-dn">Face-API</span>
+    </div>
+    <div style="display:flex; gap:10px;">
+        <button class="btn btn-info" style="width:auto" onclick="openCheatSheet()">
+            <span class="material-icons" style="font-size:16px">help_outline</span> Guide & Cheat Sheet
+        </button>
+        <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(this)">
+        <button class="btn" style="width:auto" onclick="document.getElementById('importFile').click()">
+            <span class="material-icons" style="font-size:16px">upload_file</span> Import
+        </button>
+        <button class="btn" style="width:auto" onclick="exportData()">
+            <span class="material-icons" style="font-size:16px">download</span> Export
+        </button>
+    </div>
+</header>
+
+<div class="layout">
+    <div class="sidebar">
+        <div class="video-box">
+            <video id="inputVideo" playsinline></video>
+            <canvas id="overlay" class="overlay"></canvas>
+            <div style="position:absolute; bottom:10px; right:10px;">
+                 <button class="btn" style="width:auto; padding:4px;" onclick="toggleMute()">
+                    <span id="muteIcon" class="material-icons" style="font-size:16px">volume_up</span>
+                 </button>
+            </div>
+        </div>
+
+        <div class="controls">
+            <input type="file" id="videoFile" accept="video/*" style="display:none">
+            <button class="btn" onclick="document.getElementById('videoFile').click()">1. Load Video</button>
+            <button class="btn btn-primary" id="runBtn" disabled onclick="toggleRun()">2. Start Analysis</button>
+
+            <div class="panel">
+                <div class="panel-label">
+                    <span>Performance</span>
+                    <span id="val-skip" style="color:var(--accent)">Skip: 1</span>
+                </div>
+                <input type="range" id="skipSlider" min="0" max="120" step="1" value="1" oninput="updateSkip(this.value)">
+                <div class="help-text">
+                    0 = Slowest (Every Frame). 120 = Fastest (Every 4 seconds).<br>
+                    <span class="help-highlight">Tip:</span> Start with 5 to scan quickly, then 0 to refine.
+                </div>
+                
+                <label class="checkbox-row">
+                    <input type="checkbox" id="checkMirror">
+                    <span><strong>Check Mirrored Faces</strong> (Slower)</span>
+                </label>
+                <div class="help-text">Enables detecting the same person even if the video is flipped horizontally.</div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-label">Overlay Style</div>
+                <select id="overlayStyle" style="width:100%; padding:5px; background:#21262d; color:white; border:1px solid var(--border); border-radius:4px;">
+                    <option value="box">Box Only (Cleanest)</option>
+                    <option value="dots">Landmark Dots (Debug)</option>
+                    <option value="wire">Wireframe Mesh (Cool)</option>
+                </select>
+            </div>
+
+            <div class="panel">
+                <div class="panel-label">
+                    <span>Dual-Engine Tuning</span>
+                    <span class="material-icons" style="font-size:14px; cursor:pointer;" onclick="openCheatSheet()">help</span>
+                </div>
+                
+                <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-top:5px;">
+                    <span style="color:var(--mp-color); font-weight:bold;">Shape Trust (Mesh)</span>
+                    <span id="val-mesh">30%</span>
+                </div>
+                <input type="range" id="meshSlider" min="0" max="100" value="30" oninput="updateVal('val-mesh', this.value + '%')">
+                <div class="help-text">
+                    Analyzes geometry (Jaw, Eyes). <br>
+                    <span class="help-highlight">Increase</span> for Dark/Blurry video.<br>
+                    <span class="help-highlight">Decrease</span> for extreme head turning.
+                </div>
+
+                <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-top:10px;">
+                    <span style="color:var(--dn-color); font-weight:bold;">Texture Trust (Deep)</span>
+                    <span id="val-deep">70%</span>
+                </div>
+                <input type="range" id="deepSlider" min="0" max="100" value="70" oninput="updateVal('val-deep', this.value + '%')">
+                <div class="help-text">
+                    Analyzes skin details & features. <br>
+                    <span class="help-highlight">Increase</span> for clear video & side profiles.<br>
+                    <span class="help-highlight">Decrease</span> for twins/lookalikes.
+                </div>
+
+                <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-top:10px;">
+                    <span>Strictness (Threshold)</span>
+                    <span id="val-thresh">0.5</span>
+                </div>
+                <input type="range" id="threshSlider" min="0.1" max="1.0" step="0.05" value="0.5" oninput="updateVal('val-thresh', this.value)">
+                <div class="help-text">
+                    <strong>0.3:</strong> Very Strict (More "New People").<br>
+                    <strong>0.7:</strong> Very Loose (Merges similar people).
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="gallery-area">
+        <div class="gallery-toolbar">
+            <label style="display:flex; align-items:center; gap:5px; font-size:0.85rem; cursor:pointer;">
+                <input type="checkbox" id="selectAll" onchange="toggleSelectAll(this)"> Select All
+            </label>
+            <button class="btn btn-danger" style="width:auto; padding:4px 10px;" onclick="deleteSelected()">
+                Delete Selected People
+            </button>
+        </div>
+        <div class="gallery-grid" id="gallery">
+            </div>
+    </div>
+</div>
+
+<div id="viewModal" class="modal-overlay" onclick="if(event.target === this) closeModal('viewModal')">
+    <div class="viewer-container">
+        <img id="viewerImage" class="viewer-img">
+        
+        <div class="viewer-controls">
+            <button class="btn" style="width:auto" onclick="prevImage()"><span class="material-icons">chevron_left</span></button>
+            <span id="viewerCounter" style="color:white; font-weight:bold; min-width:60px; text-align:center;">1 / 1</span>
+            <button class="btn" style="width:auto" onclick="nextImage()"><span class="material-icons">chevron_right</span></button>
+        </div>
+
+        <div style="display:flex; gap:10px;">
+            <button class="btn btn-danger" style="width:auto" onclick="deleteCurrentImage()">
+                <span class="material-icons" style="font-size:16px">delete</span> Delete This Image
+            </button>
+            <button class="btn" style="width:auto" onclick="closeModal('viewModal')">Close</button>
+        </div>
+    </div>
+</div>
+
+<div id="sheetModal" class="modal-overlay" onclick="if(event.target === this) closeModal('sheetModal')">
+    <div class="sheet-container">
+        <h2 style="margin-top:0;">Tuning Cheat Sheet</h2>
+        <p style="color:#aaa; font-size:0.9rem;">Use these recommended settings based on your video quality.</p>
+        
+        <table>
+            <thead>
+                <tr>
+                    <th>Scenario</th>
+                    <th style="color:var(--mp-color)">Shape (Mesh)</th>
+                    <th style="color:var(--dn-color)">Texture (Deep)</th>
+                    <th>Strictness</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>Standard / Good Light</strong><br>Youtube, Twitch, 1080p</td>
+                    <td>20%</td>
+                    <td>80%</td>
+                    <td>0.45</td>
+                </tr>
+                <tr>
+                    <td><strong>Dark / Night Vision</strong><br>Shadows obscure skin detail</td>
+                    <td>60%</td>
+                    <td>40%</td>
+                    <td>0.50</td>
+                </tr>
+                <tr>
+                    <td><strong>Blurry / Pixelated</strong><br>Old footage, 480p</td>
+                    <td>70%</td>
+                    <td>30%</td>
+                    <td>0.60</td>
+                </tr>
+                <tr>
+                    <td><strong>Extreme Angles</strong><br>People turning heads rapidly</td>
+                    <td>10%</td>
+                    <td>90%</td>
+                    <td>0.55</td>
+                </tr>
+                <tr>
+                    <td><strong>Twins / Lookalikes</strong><br>Need to distinguish by bone structure</td>
+                    <td>50%</td>
+                    <td>50%</td>
+                    <td>0.35</td>
+                </tr>
+            </tbody>
+        </table>
+        <br>
+        <button class="btn" onclick="closeModal('sheetModal')">Close Guide</button>
+    </div>
+</div>
+
+<script type="module">
+    import { FaceLandmarker, FilesetResolver, DrawingUtils } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.0";
+
+    // --- STATE ---
+    let faceLandmarker;
+    let isRunning = false;
+    let people = [];
+    let frameCounter = 0;
+    
+    // Viewer State
+    let currentViewerId = null;
+    let currentViewerIndex = 0;
+
+    // --- UI REFS ---
+    const video = document.getElementById('inputVideo');
+    const canvas = document.getElementById('overlay');
+    const ctx = canvas.getContext('2d');
+    let drawingUtils;
+
+    // --- INIT ---
+    async function init() {
+        try {
+            // 1. MediaPipe
+            const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.0/wasm");
+            faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+                baseOptions: {
+                    modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+                    delegate: "GPU"
+                },
+                runningMode: "VIDEO",
+                numFaces: 5
+            });
+            drawingUtils = new DrawingUtils(ctx);
+
+            // 2. Face-API
+            const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models';
+            await faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL);
+            await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+            await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+
+            document.getElementById('loader').style.display = 'none';
+            document.getElementById('runBtn').disabled = false;
+        } catch (e) {
+            alert("Error: " + e.message);
+        }
+    }
+    init();
+
+    // --- VIDEO ---
+    document.getElementById('videoFile').addEventListener('change', (e) => {
+        if(e.target.files[0]) {
+            video.src = URL.createObjectURL(e.target.files[0]);
+            video.volume = 1.0;
+        }
+    });
+
+    window.toggleMute = () => {
+        video.muted = !video.muted;
+        document.getElementById('muteIcon').innerText = video.muted ? "volume_off" : "volume_up";
+    };
+
+    // --- LOOP ---
+    window.toggleRun = () => {
+        if(isRunning) {
+            isRunning = false;
+            video.pause();
+            document.getElementById('runBtn').innerText = "2. Resume Analysis";
+        } else {
+            if(!video.src) return alert("Load video first.");
+            isRunning = true;
+            video.play();
+            document.getElementById('runBtn').innerText = "Stop Analysis";
+            processFrame();
+        }
+    };
+
+    async function processFrame() {
+        if(!isRunning || video.paused || video.ended) return;
+
+        // SKIP LOGIC
+        const skipRate = parseInt(document.getElementById('skipSlider').value);
+        frameCounter++;
+        
+        if (skipRate > 0 && frameCounter % (skipRate + 1) !== 0) {
+            requestAnimationFrame(processFrame);
+            return;
+        }
+
+        const startTime = performance.now();
+        const meshWeight = parseInt(document.getElementById('meshSlider').value) / 100;
+        const deepWeight = parseInt(document.getElementById('deepSlider').value) / 100;
+        const threshold = parseFloat(document.getElementById('threshSlider').value);
+        const checkMirror = document.getElementById('checkMirror').checked;
+        const overlayStyle = document.getElementById('overlayStyle').value;
+
+        // 1. MediaPipe Detection
+        const mpResults = faceLandmarker.detectForVideo(video, startTime);
+        
+        canvas.width = video.videoWidth || 640;
+        canvas.height = video.videoHeight || 360;
+        ctx.clearRect(0,0,canvas.width, canvas.height);
+
+        if(mpResults.faceLandmarks) {
+            for (const landmarks of mpResults.faceLandmarks) {
+                // A. Draw Overlay
+                if(overlayStyle === 'dots') {
+                    drawingUtils.drawLandmarks(landmarks, {color: '#e3b341', radius: 1});
+                } else if (overlayStyle === 'wire') {
+                    drawingUtils.drawConnectors(landmarks, FaceLandmarker.FACE_LANDMARKS_TESSELATION, {color: '#C0C0C070', lineWidth: 1});
+                }
+
+                // B. Get Logic Data
+                const box = getBoundingBox(landmarks, canvas.width, canvas.height);
+                const faceCrop = await extractFace(video, box);
+                
+                // Get Descriptors
+                const meshVec = normalizeMesh(landmarks);
+                
+                // Standard Deep Check
+                let deepRes = await faceapi.detectSingleFace(faceCrop, new faceapi.SsdMobilenetv1Options({minConfidence:0.5}))
+                    .withFaceLandmarks()
+                    .withFaceDescriptor();
+
+                if(!deepRes) continue;
+                let deepVec = deepRes.descriptor;
+
+                let bestMatch = { id: null, score: 100 };
+
+                people.forEach(p => {
+                    const savedDeep = p.deepDesc instanceof Array ? new Float32Array(p.deepDesc) : p.deepDesc;
+                    const savedMesh = p.meshDesc;
+
+                    // 1. Normal Compare
+                    const dDeep = faceapi.euclideanDistance(deepVec, savedDeep);
+                    const dMesh = calculateMeshDistance(meshVec, savedMesh);
+                    const scoreNormal = (dDeep * deepWeight) + ((dMesh * 10) * meshWeight);
+
+                    if(scoreNormal < bestMatch.score) {
+                        bestMatch = { id: p.id, score: scoreNormal };
+                    }
+                });
+                
+                // MIRROR CHECK
+                if (checkMirror && bestMatch.score > threshold) {
+                    const flippedCrop = await flipCanvas(faceCrop);
+                    const flippedRes = await faceapi.detectSingleFace(flippedCrop, new faceapi.SsdMobilenetv1Options({minConfidence:0.5}))
+                        .withFaceLandmarks()
+                        .withFaceDescriptor();
+                    
+                    if(flippedRes) {
+                        const flipVec = flippedRes.descriptor;
+                        people.forEach(p => {
+                            const savedDeep = p.deepDesc instanceof Array ? new Float32Array(p.deepDesc) : p.deepDesc;
+                            const dDeep = faceapi.euclideanDistance(flipVec, savedDeep);
+                            const scoreMirror = (dDeep * deepWeight) + (0.1 * 10 * meshWeight);
+                            if (scoreMirror < bestMatch.score) bestMatch = { id: p.id, score: scoreMirror };
+                        });
+                    }
+                }
+
+                const isMatch = bestMatch.score < threshold;
+                
+                // Draw Box
+                ctx.strokeStyle = isMatch ? "#2f81f7" : "#e3b341";
+                ctx.lineWidth = 2;
+                ctx.strokeRect(box.x, box.y, box.w, box.h);
+
+                // Logic
+                if(isMatch) {
+                    const p = people.find(x => x.id === bestMatch.id);
+                    const last = p.faces[p.faces.length-1];
+                    if(!last || (video.currentTime - last.time > 1.0)) {
+                        p.faces.push({ url: faceCrop.toDataURL('image/jpeg'), time: video.currentTime });
+                        renderGallery();
+                    }
+                } else {
+                    people.push({
+                        id: Date.now().toString() + Math.random(),
+                        name: `Person ${people.length + 1}`,
+                        deepDesc: Array.from(deepVec),
+                        meshDesc: meshVec,
+                        faces: [{ url: faceCrop.toDataURL('image/jpeg'), time: video.currentTime }],
+                        selected: false
+                    });
+                    renderGallery();
+                }
+            }
+        }
+        requestAnimationFrame(processFrame);
+    }
+
+    // --- GALLERY & VIEWER ---
+    function renderGallery() {
+        const grid = document.getElementById('gallery');
+        // Remember scroll position? Hard with innerHTML replacement.
+        // We will just replace content.
+        grid.innerHTML = "";
+        people.forEach(p => {
+            const card = document.createElement('div');
+            card.className = `card ${p.selected ? 'selected' : ''}`;
+            card.innerHTML = `
+                <div class="card-head">
+                    <input type="checkbox" class="card-check" ${p.selected ? 'checked' : ''} onchange="toggleSelect('${p.id}')">
+                    <input class="card-name" value="${p.name}" onchange="rename('${p.id}', this.value)">
+                </div>
+                <div class="card-stats"><span>${p.faces.length} Photos</span></div>
+                <div class="face-scroller">
+                    ${p.faces.map((f, i) => `<img src="${f.url}" class="face-img" onclick="openViewer('${p.id}', ${i})">`).join('')}
+                </div>
+                <div class="card-actions">
+                    <button class="mini-btn" onclick="mergeReq('${p.id}')">Merge</button>
+                    <button class="mini-btn btn-del-person" onclick="deleteReq('${p.id}')">Delete</button>
+                </div>
+            `;
+            grid.appendChild(card);
+        });
+    }
+
+    window.openViewer = (pid, idx) => {
+        currentViewerId = pid;
+        currentViewerIndex = idx;
+        updateViewer();
+        document.getElementById('viewModal').style.display = 'flex';
+    };
+
+    window.updateViewer = () => {
+        const p = people.find(x => x.id === currentViewerId);
+        if(!p || p.faces.length === 0) return closeModal('viewModal');
+        
+        // Bounds check
+        if(currentViewerIndex >= p.faces.length) currentViewerIndex = p.faces.length - 1;
+        if(currentViewerIndex < 0) currentViewerIndex = 0;
+
+        document.getElementById('viewerImage').src = p.faces[currentViewerIndex].url;
+        document.getElementById('viewerCounter').innerText = `${currentViewerIndex + 1} / ${p.faces.length}`;
+    };
+
+    window.nextImage = () => {
+        const p = people.find(x => x.id === currentViewerId);
+        if(p && currentViewerIndex < p.faces.length - 1) {
+            currentViewerIndex++;
+            updateViewer();
+        }
+    };
+
+    window.prevImage = () => {
+        if(currentViewerIndex > 0) {
+            currentViewerIndex--;
+            updateViewer();
+        }
+    };
+
+    window.deleteCurrentImage = () => {
+        const p = people.find(x => x.id === currentViewerId);
+        if(!p) return;
+        
+        if(!confirm("Delete this specific image?")) return;
+
+        // Remove the face at current index
+        p.faces.splice(currentViewerIndex, 1);
+        
+        // If no faces left, delete person? Or just close modal?
+        if(p.faces.length === 0) {
+            alert("No images left for this person. Removing person.");
+            people = people.filter(x => x.id !== currentViewerId);
+            closeModal('viewModal');
+        } else {
+            // Adjust index if we deleted the last one
+            if(currentViewerIndex >= p.faces.length) currentViewerIndex = p.faces.length - 1;
+            updateViewer();
+        }
+        renderGallery();
+    };
+
+    window.openCheatSheet = () => document.getElementById('sheetModal').style.display = 'flex';
+    window.closeModal = (id) => document.getElementById(id).style.display = 'none';
+
+    // --- HELPERS ---
+    window.toggleSelect = (id) => { const p = people.find(x=>x.id===id); if(p) { p.selected=!p.selected; renderGallery(); } };
+    window.toggleSelectAll = (el) => { people.forEach(p=>p.selected=el.checked); renderGallery(); };
+    window.rename = (id,v) => { const p = people.find(x=>x.id===id); if(p) p.name=v; };
+    window.deleteSelected = () => { if(confirm("Delete selected people?")) { people=people.filter(p=>!p.selected); document.getElementById('selectAll').checked=false; renderGallery(); }};
+    window.deleteReq = (id) => { if(confirm("Delete person?")) { people=people.filter(p=>p.id!==id); renderGallery(); }};
+    
+    window.mergeReq = (id) => {
+        const targetName = prompt("Merge into (exact Name):");
+        const target = people.find(p => p.name === targetName && p.id !== id);
+        if(target) {
+            const source = people.find(p => p.id === id);
+            target.faces.push(...source.faces);
+            target.faces.sort((a,b) => a.time - b.time);
+            people = people.filter(p => p.id !== id);
+            renderGallery();
+        } else {
+            alert("Person not found.");
+        }
+    };
+
+    window.updateVal = (id,v) => document.getElementById(id).innerText=v;
+    window.updateSkip = (v) => {
+        const text = v === "0" ? "Skip: 0 (Every Frame)" : `Skip: ${v} Frames`;
+        document.getElementById('val-skip').innerText = text;
+    };
+
+    // --- DATA ---
+    window.exportData = () => {
+        const selected = people.filter(p => p.selected);
+        const data = selected.length > 0 ? selected : people;
+        const blob = new Blob([JSON.stringify(data)], {type: "application/json"});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `biometric_export.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    };
+
+    window.importData = (input) => {
+        const file = input.files[0];
+        if(!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                const arr = JSON.parse(e.target.result);
+                arr.forEach(item => { if(!people.find(p => p.id === item.id)) people.push(item); });
+                renderGallery();
+            } catch(err) { alert("Import Failed"); }
+        };
+        reader.readAsText(file);
+    };
+
+    // --- MATH & UTILS ---
+    function getBoundingBox(landmarks, w, h) {
+        let minX=1, minY=1, maxX=0, maxY=0;
+        landmarks.forEach(p => {
+            if(p.x<minX) minX=p.x; if(p.y<minY) minY=p.y;
+            if(p.x>maxX) maxX=p.x; if(p.y>maxY) maxY=p.y;
+        });
+        const pad=0.15;
+        return {
+            x: Math.max(0,(minX-pad)*w), y: Math.max(0,(minY-pad)*h),
+            w: Math.min(w,(maxX-minX+(pad*2))*w), h: Math.min(h,(maxY-minY+(pad*2))*h)
+        };
+    }
+
+    async function extractFace(v, b) {
+        const c = document.createElement('canvas');
+        c.width=b.w; c.height=b.h;
+        c.getContext('2d').drawImage(v,b.x,b.y,b.w,b.h,0,0,b.w,b.h);
+        return c;
+    }
+
+    async function flipCanvas(c) {
+        const c2 = document.createElement('canvas');
+        c2.width=c.width; c2.height=c.height;
+        const ctx2=c2.getContext('2d');
+        ctx2.translate(c2.width, 0);
+        ctx2.scale(-1, 1);
+        ctx2.drawImage(c, 0, 0);
+        return c2;
+    }
+
+    function normalizeMesh(lm) { return lm.flatMap(p=>[p.x,p.y,p.z]); }
+    function calculateMeshDistance(a,b) {
+        let sum=0;
+        for(let i=0; i<a.length; i+=5) sum+=Math.abs(a[i]-b[i]);
+        return sum/(a.length/5);
+    }
+</script>
+</body>
+</html>
